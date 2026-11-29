@@ -32,6 +32,9 @@ export async function fetchNominatim(query, { limit = 4, signal } = {}) {
   if (nominatimCache.has(cacheKey)) {
     const cached = nominatimCache.get(cacheKey);
     if (cached.limit >= limit || cached.results.length < cached.limit) {
+      if (signal?.aborted) {
+        throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+      }
       nominatimCache.delete(cacheKey);
       nominatimCache.set(cacheKey, cached);
       return cached.results.slice(0, limit);
@@ -48,6 +51,7 @@ export async function fetchNominatim(query, { limit = 4, signal } = {}) {
   const data = await res.json();
   const results = mapNominatimResults(data);
 
+  nominatimCache.delete(cacheKey);
   if (nominatimCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = nominatimCache.keys().next().value;
     if (oldestKey !== undefined) nominatimCache.delete(oldestKey);

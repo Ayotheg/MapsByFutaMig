@@ -75,7 +75,7 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
       abortRef.current = controller;
       try {
         const raw = await fetchNominatim(qTrim, { limit: 4, signal: controller.signal });
-        if (latestQueryRef.current.trim() !== qTrim) return;
+        if (controller.signal.aborted || latestQueryRef.current.trim() !== qTrim) return;
         const idx = searchIndexRef.current.indexRef.current;
         const filtered = raw.filter((r) => !findDuplicate(r.lat, r.lng, r.name, idx));
         osmForRef.current = qTrim;
@@ -123,7 +123,7 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
             abortRef.current = controller;
             try {
               const raw = await fetchNominatim(restoredTrim, { limit: 4, signal: controller.signal });
-              if (latestQueryRef.current.trim() !== restoredTrim) return;
+              if (controller.signal.aborted || latestQueryRef.current.trim() !== restoredTrim) return;
               const idx = searchIndexRef.current.indexRef.current;
               const filtered = raw.filter((r) => !findDuplicate(r.lat, r.lng, r.name, idx));
               osmForRef.current = restoredTrim;
@@ -144,7 +144,11 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
       }
 
       const t = setTimeout(() => inputRef.current?.focus(), 80);
-      return () => clearTimeout(t);
+      return () => {
+        clearTimeout(t);
+        clearTimeout(debounceRef.current);
+        abortRef.current?.abort();
+      };
     }
     clearTimeout(debounceRef.current);
     abortRef.current?.abort();

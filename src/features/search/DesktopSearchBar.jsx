@@ -85,7 +85,7 @@ export default function DesktopSearchBar({
       abortRef.current = controller;
       try {
         const raw = await fetchNominatim(qTrim, { limit: 4, signal: controller.signal });
-        if (latestQueryRef.current.trim() !== qTrim) return;
+        if (controller.signal.aborted || latestQueryRef.current.trim() !== qTrim) return;
         const filtered = raw.filter((r) => !findDuplicate(r.lat, r.lng, r.name, searchIndex.indexRef.current));
         osmForRef.current = qTrim;
         setOsmResults(filtered);
@@ -249,7 +249,7 @@ export default function DesktopSearchBar({
     setLoadingOsm(true);
     try {
       const raw = await fetchNominatim(q, { limit: 1, signal: controller.signal });
-      if (latestQueryRef.current.trim() !== q) return;
+      if (controller.signal.aborted || latestQueryRef.current.trim() !== q) return;
       osmForRef.current = q;
       track('search_query', { query: q, result_count: raw.length });
       if (raw.length) {

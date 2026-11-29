@@ -512,7 +512,7 @@ const NavigationController = forwardRef(function NavigationController(
           navOsmAbortRef.current = controller;
           try {
             const osm = await fetchNominatim(q, { limit: 4, signal: controller.signal });
-            if (navDestInputRef.current.trim() !== q) return;
+            if (controller.signal.aborted || navDestInputRef.current.trim() !== q) return;
             const filteredOsm = osm.filter(
               (r) => !findDuplicate(r.lat, r.lng, r.name, searchIndex.indexRef.current)
             );
