@@ -23,7 +23,6 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
   const [query, setQuery] = useState(() => readPersistentState('mobile-search-query', ''));
   const [osmResults, setOsmResults] = useState(null);
   const [loadingOsm, setLoadingOsm] = useState(false);
-  const [searchError, setSearchError] = useState(null);
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches());
 
   const inputRef = useRef(null);
@@ -107,7 +106,6 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
       typedRef.current = false;
       osmForRef.current = '';
       osmFailedForRef.current = '';
-      setSearchError(null);
       setLoadingOsm(false);
       setOsmResults(null);
       setRecentSearches(getRecentSearches());
@@ -155,7 +153,6 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
     setLoadingOsm(false);
     setQuery('');
     setOsmResults(null);
-    setSearchError(null);
     return undefined;
   }, [open]);
 
@@ -168,12 +165,12 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
     return localResults.length + osm;
   }
 
-  function handleSelect(entry, overrideCount = null) {
+  function handleSelect(entry) {
     cancelOsm();
     setLoadingOsm(false);
     const qTrim = query.trim();
     if (qTrim) {
-      track('search_query', { query: qTrim, result_count: overrideCount ?? resultCount() });
+      track('search_query', { query: qTrim, result_count: resultCount() });
     }
     if (entry.source !== 'coord' && entry.type !== 'coord') {
       setRecentSearches(addRecentSearch(entry));
@@ -206,7 +203,6 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
     latestQueryRef.current = q;
     typedRef.current = true;
     setQuery(q);
-    setSearchError(null);
 
     const qTrim = q.trim();
     if (!qTrim) {
@@ -218,48 +214,12 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
     scheduleOsmLookup(qTrim, nextLocal);
   }
 
-  async function handleKeyDown(e) {
+  function handleKeyDown(e) {
     if (e.key === 'Enter') {
-      e.preventDefault();
       const q = query.trim();
       if (!q) return;
-      if (localResults.length) {
-        handleSelect(localResults[0]);
-        return;
-      }
-      if (osmForRef.current === q && osmResults && osmResults.length) {
-        handleSelect(osmResults[0]);
-        return;
-      }
-      const resolved = searchIndex.resolve(q, { user });
-      if (resolved) {
-        handleSelect(resolved, 1);
-        return;
-      }
-
-      cancelOsm();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setLoadingOsm(true);
-      setSearchError(null);
-      try {
-        const raw = await fetchNominatim(q, { limit: 1, signal: controller.signal });
-        if (latestQueryRef.current.trim() !== q) return;
-        osmForRef.current = q;
-        if (raw.length) {
-          setOsmResults(raw);
-          handleSelect(raw[0], raw.length);
-        } else {
-          setOsmResults([]);
-        }
-      } catch (err) {
-        if (err?.name === 'AbortError') return;
-        osmFailedForRef.current = q;
-        setSearchError('Search failed — check your connection.');
-        track('error_occurred', { context: 'search_query', message: err?.message || String(err) });
-      } finally {
-        if (latestQueryRef.current.trim() === q) setLoadingOsm(false);
-      }
+      const local = searchIndex.resolve(q, { user });
+      if (local) handleSelect(local);
     } else if (e.key === 'Escape') {
       handleClose();
     }
@@ -272,7 +232,6 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
     setQuery('');
     setOsmResults(null);
     setLoadingOsm(false);
-    setSearchError(null);
     inputRef.current?.focus();
   }
 
@@ -322,7 +281,6 @@ export default function MobileSearchOverlay({ open, map, searchIndex, onSelect, 
           recentSearches={recentSearches}
           onRemoveRecent={(entry) => setRecentSearches(removeRecentSearch(entry))}
           onClearRecent={() => setRecentSearches(clearRecentSearches())}
-          searchError={searchError}
           emptyMessage={emptyMessage}
         />
       </div>

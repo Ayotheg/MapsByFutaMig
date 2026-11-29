@@ -1,7 +1,6 @@
-// Viewbox covering FUTA campus and Akure metro in Nominatim's left,top,right,bottom order.
-const AKURE_VIEWBOX = '5.05,7.38,5.30,7.18';
+import { CAMPUS_BOUNDS } from '../../lib/campusBounds';
+
 const MAX_CACHE_ENTRIES = 60;
-const FALLBACK_DELAY_MS = 350;
 const nominatimCache = new Map();
 
 function mapNominatimResults(data) {
@@ -21,37 +20,9 @@ function mapNominatimResults(data) {
     .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng) && r.name);
 }
 
-function abortableDelay(ms, signal) {
-  if (signal?.aborted) {
-    return Promise.reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
-  }
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-async function runNominatimQuery(qStr, { limit, bounded, signal }) {
-  const url =
-    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(qStr)}` +
-    `&viewbox=${AKURE_VIEWBOX}&bounded=${bounded ? 1 : 0}&countrycodes=ng&limit=${limit}`;
-
-  const res = await fetch(url, { headers: { 'Accept-Language': 'en' }, signal });
-  if (!res.ok) throw new Error(`Nominatim responded ${res.status}`);
-  const data = await res.json();
-  return mapNominatimResults(data);
-}
-
 /**
- * Shared Nominatim (OpenStreetMap) geocoding helper with session caching,
- * request cancellation (`signal`), and Akure-first regional bounding.
+ * Shared Nominatim (OpenStreetMap) geocoding helper scoped to FUTA campus
+ * with session caching and request cancellation (`signal`).
  */
 export async function fetchNominatim(query, { limit = 4, signal } = {}) {
   const q = String(query || '').trim();
@@ -67,17 +38,15 @@ export async function fetchNominatim(query, { limit = 4, signal } = {}) {
     }
   }
 
-  const hasRegionHint = /\b(futa|akure|ondo|nigeria)\b/i.test(q);
-  let results;
-  if (hasRegionHint) {
-    results = await runNominatimQuery(q, { limit, bounded: false, signal });
-  } else {
-    results = await runNominatimQuery(q, { limit, bounded: true, signal });
-    if (results.length === 0) {
-      await abortableDelay(FALLBACK_DELAY_MS, signal);
-      results = await runNominatimQuery(`${q} Akure`, { limit, bounded: false, signal });
-    }
-  }
+  const vb = `${CAMPUS_BOUNDS.getWest()},${CAMPUS_BOUNDS.getSouth()},${CAMPUS_BOUNDS.getEast()},${CAMPUS_BOUNDS.getNorth()}`;
+  const url =
+    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q + ' FUTA Akure Nigeria')}` +
+    `&viewbox=${vb}&bounded=0&limit=${limit}`;
+
+  const res = await fetch(url, { headers: { 'Accept-Language': 'en' }, signal });
+  if (!res.ok) throw new Error(`Nominatim responded ${res.status}`);
+  const data = await res.json();
+  const results = mapNominatimResults(data);
 
   if (nominatimCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = nominatimCache.keys().next().value;
