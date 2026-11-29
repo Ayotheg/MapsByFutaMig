@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { TYPE_ICON_KEYS } from '../../lib/typeIcons';
 import { highlight } from './highlight';
 import { compactText, parseSearchCoord, prepareEntry, searchEntries } from './searchEngine';
@@ -42,6 +42,7 @@ function entryKeys(entry) {
 export function useSearchIndex({ waypoints, segments, kmlAnnotations, osmItems = [] }) {
   const osmEntriesRef = useRef([]);
   const indexRef = useRef([]);
+  const [ephemeralVersion, setEphemeralVersion] = useState(0);
 
   const { staticEntries, staticIds, staticNcKeys, staticNames } = useMemo(() => {
     const list = [];
@@ -133,8 +134,9 @@ export function useSearchIndex({ waypoints, segments, kmlAnnotations, osmItems =
   }, [waypoints, segments, kmlAnnotations, osmItems]);
 
   // Keep indexRef synced synchronously so queries see late-arriving static data
-  // (osmItems, phase-2 waypoints) on the very same render.
+  // (osmItems, phase-2 waypoints) and registered Nominatim hits across renders.
   indexRef.current = useMemo(() => {
+    void ephemeralVersion;
     const liveOsm = osmEntriesRef.current.filter((e) => {
       const { idKey, normName, ncKey } = entryKeys(e);
       if (idKey && staticIds.has(idKey)) return false;
@@ -143,7 +145,7 @@ export function useSearchIndex({ waypoints, segments, kmlAnnotations, osmItems =
       return true;
     });
     return [...staticEntries, ...liveOsm];
-  }, [staticEntries, staticIds, staticNcKeys, staticNames]);
+  }, [staticEntries, staticIds, staticNcKeys, staticNames, ephemeralVersion]);
 
   const register = useCallback(
     (entry) => {
@@ -162,6 +164,7 @@ export function useSearchIndex({ waypoints, segments, kmlAnnotations, osmItems =
       const prepared = prepareEntry(entry);
       osmEntriesRef.current.push(prepared);
       indexRef.current = [...indexRef.current, prepared];
+      setEphemeralVersion((v) => v + 1);
     },
     [staticIds, staticNcKeys, staticNames]
   );
@@ -171,9 +174,9 @@ export function useSearchIndex({ waypoints, segments, kmlAnnotations, osmItems =
       if (!q || !q.trim()) return [];
       return searchEntries(indexRef.current, q, { limit, user: options?.user || null });
     },
-    // Re-create when staticEntries changes so consumers re-evaluate open lists.
+    // Re-create when staticEntries or ephemeralVersion changes so consumers re-evaluate open lists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [staticEntries]
+    [staticEntries, ephemeralVersion]
   );
 
   const resolve = useCallback(
