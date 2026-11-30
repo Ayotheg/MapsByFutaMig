@@ -31,9 +31,6 @@ const ENDED_COPY = {
   left: (_host, _race, by) => ['Meetup ended', by ? `${firstName(by)} ended the meetup.` : 'Everyone else left the meetup.'],
 };
 
-const FOLLOW_MOVE_M = 30;
-const FOLLOW_EVERY_MS = 15 * 1000;
-
 function initialOf(name) {
   const c = (name || '?').trim().charAt(0).toUpperCase();
   return /[A-Z0-9]/.test(c) ? c : '?';
@@ -42,13 +39,12 @@ function initialOf(name) {
 /**
  * Meet me / Race to a place. Owns the session and decides which screen
  * shows; MapPage owns the trip itself (`onNavigateTo` seeds the normal
- * "Where to?" panel so the person's own tap starts voice and GPS).
+ * "Where to?" panel for a race so the person's own tap starts voice and GPS).
  *
  * `onLayout({ board, quietArrival })`: `board` while the live card sits in
  * the nav distance card's slot (NavHud moves the distance up),
- * `quietArrival` while a race or meetup shows its own arrival screen
- * instead of the trip's banner. `onRetarget(dest, announcement)` moves a
- * running trip's destination (Meet me: the friend walked on).
+ * `quietArrival` while a race shows its own arrival screen instead of the
+ * trip's banner.
  */
 export default function FriendsHub({
   map,
@@ -64,7 +60,6 @@ export default function FriendsHub({
   navActive,
   covered,
   onNavigateTo,
-  onRetarget,
   onLayout,
   onModeChange,
   onEndTrip,
@@ -342,52 +337,6 @@ export default function FriendsHub({
     }
   }, [map, meetLive, meetPeers, f.myFix, navActive]);
 
-  // ── Meetup trip: the route follows the friend ──────────────────────
-  // Walking to a person (not a place): when they've moved 30 m from where
-  // the route ends, move the destination to them and plan again — at most
-  // every 15 s so the route doesn't jump while they shuffle about.
-  // `session.follow` ({ id, lat, lng, at }) is where the route ends; it's
-  // saved with the session so a reload keeps following.
-  const follow = session?.follow || null;
-  const { setFollow } = f;
-  useEffect(() => {
-    if (!navOpen && follow) setFollow(null);
-  }, [navOpen, follow, setFollow]);
-  const followTarget = follow?.id ? meetPeers.find((p) => p.id === follow.id) || null : primaryPeer;
-  useEffect(() => {
-    if (meetLive && follow?.id && !followTarget) setFollow(null);
-  }, [meetLive, follow?.id, followTarget, setFollow]);
-  const targetLat = followTarget?.lat ?? null;
-  const targetLng = followTarget?.lng ?? null;
-  const targetName = followTarget?.name || null;
-  const targetId = followTarget?.id || null;
-  useEffect(() => {
-    if (!meetLive || !navActive || !follow || session?.place || targetLat == null) return;
-    const here = { lat: targetLat, lng: targetLng };
-    if (distanceM(follow, here) < FOLLOW_MOVE_M || now - follow.at < FOLLOW_EVERY_MS) return;
-    const name = firstName(targetName);
-    // False when the trip now goes somewhere they chose themselves.
-    const moved = onRetarget({ ...here, name: `${name}’s location`, type: 'friend' }, `${name} moved. Route updated.`);
-    setFollow(moved ? { id: targetId, ...here, at: now } : null);
-  }, [meetLive, navActive, follow, session?.place, targetLat, targetLng, targetName, targetId, onRetarget, setFollow, now]);
-
-  function meetDirectionsTo(peer) {
-    if (!peer || peer.lat == null) return;
-    setFollow({ id: peer.id, lat: peer.lat, lng: peer.lng, at: Date.now() });
-    onNavigateTo({ lat: peer.lat, lng: peer.lng, name: `${firstName(peer.name)}’s location`, type: 'friend' });
-  }
-
-  function meetDirections() {
-    if (session.place) {
-      onNavigateTo(session.place);
-      return;
-    }
-    const located = meetPeers.filter((p) => p.lat != null);
-    if (!located.length) return;
-    const nearest = located.reduce((best, p) => ((p.distance ?? Infinity) < (best.distance ?? Infinity) ? p : best), located[0]);
-    meetDirectionsTo(nearest);
-  }
-
   // "Tolu left. Dami is now the host." for a few seconds after a handover,
   // or "Tolu joined the race/meetup." briefly after a late join.
   const handover = session?.handover;
@@ -421,9 +370,8 @@ export default function FriendsHub({
   useEffect(() => {
     if (phase === 'live' && (covered || tripShowing)) setChatOpen(false);
   }, [phase, covered, tripShowing]);
-  // The race's finish screen / the meetup's "You've met" replace the trip's
-  // own arrival banner.
-  const quietArrival = joined && (race ? phase === 'live' || phase === 'countdown' : phase === 'live');
+  // The race's finish screen replaces the trip's own arrival banner.
+  const quietArrival = joined && race && (phase === 'live' || phase === 'countdown');
   useEffect(() => {
     onLayout({ board: boardVisible, quietArrival });
   }, [boardVisible, quietArrival, onLayout]);
@@ -438,11 +386,11 @@ export default function FriendsHub({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, startMode, f.myName]);
 
-  // The trip ends with the race or meetup (finished, ended by someone, or
-  // left). Starts set from a reload that lands on an already-ended session.
-  const tripRef = useRef(phase === 'ended' ? { place: session?.place || null } : null);
+  // The trip ends with the race (finished, ended by someone, or left).
+  // Starts set from a reload that lands on an already-ended session.
+  const tripRef = useRef(race && phase === 'ended' ? { place: session?.place || null } : null);
   useEffect(() => {
-    if (joined && (phase === 'live' || phase === 'countdown')) {
+    if (race && joined && (phase === 'live' || phase === 'countdown')) {
       tripRef.current = { place: session?.place || null };
       return;
     }
@@ -450,7 +398,7 @@ export default function FriendsHub({
     const { place: finish } = tripRef.current;
     tripRef.current = null;
     onEndTrip(finish);
-  }, [joined, phase, session?.place, onEndTrip]);
+  }, [race, joined, phase, session?.place, onEndTrip]);
 
   // ── Screens ────────────────────────────────────────────────────────
   if (!session) {
@@ -667,7 +615,6 @@ export default function FriendsHub({
       updatedAt={other?.at || null}
       now={now}
       arrived={f.meetArrived}
-      navOpen={navOpen}
       notice={notice}
       place={session.place}
       placeDistance={placeDistance}
@@ -678,8 +625,6 @@ export default function FriendsHub({
       onOpenChat={openChat}
       onMinimizedChange={setBoardMin}
       onShowBoth={showAll}
-      onDirections={meetDirections}
-      onDirectionsToPeer={meetDirectionsTo}
       onEnd={() => {
         // eslint-disable-next-line no-alert
         const msg = isGroupMeet

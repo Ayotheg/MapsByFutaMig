@@ -857,9 +857,9 @@ export default function MapPage({ onReadinessChange }) {
     presence.updatePresence(mode === 'race' ? 'starting a race' : mode === 'meet' ? 'starting a meetup' : 'joining with a code');
   }
 
-  // A race heading to its finish, or a friend walking to the host: the
-  // usual "Where to?" panel, filled in. Their own tap on Start Navigation
-  // turns on voice and GPS, which browsers only allow from a tap.
+  // A race heading to its finish: the usual "Where to?" panel, filled in.
+  // Their own tap on Start Navigation turns on voice and GPS, which browsers
+  // only allow from a tap.
   const navigateForFriends = useCallback(
     (dest) => {
       if (navActiveRef.current) return;
@@ -869,17 +869,8 @@ export default function MapPage({ onReadinessChange }) {
     },
     [closeOtherOverlays]
   );
-  // Meet me: the friend being walked to moved on.
-  // False (and nothing changes) once the trip goes somewhere they picked.
-  const retargetForFriends = useCallback((dest, announcement) => {
-    const nav = navControllerRef.current;
-    if (nav?.getDest?.()?.type !== 'friend') return false;
-    nav.retarget(dest, announcement);
-    return true;
-  }, []);
-  // A race or meetup ended: close its trip without asking. Only a trip it
-  // started (heading to the finish line / meeting place, or to the friend),
-  // never one the person set up themselves.
+  // A race ended: close its trip without asking. Only a trip it started
+  // (heading to the finish line), never one the person set up themselves.
   const pendingTripEndRef = useRef(undefined);
   const endTripForFriends = useCallback((finish) => {
     // Mid-start (fetching GPS and the route) the panel must stay mounted;
@@ -892,7 +883,7 @@ export default function MapPage({ onReadinessChange }) {
     const dest = nav?.getDest?.();
     if (!dest) return;
     const same = (a, b) => !!a && !!b && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5;
-    if (dest.type !== 'friend' && !same(dest, finish)) return;
+    if (!same(dest, finish)) return;
     nav.stop();
     setNavOpen(false);
     setNavSeedDest(null);
@@ -1279,7 +1270,6 @@ export default function MapPage({ onReadinessChange }) {
             navActive={navActive}
             covered={!!selected || (isMobile && (sheetState !== 'peek' || mobileSearchOpen))}
             onNavigateTo={navigateForFriends}
-            onRetarget={retargetForFriends}
             onEndTrip={endTripForFriends}
             onLayout={handleFriendsLayout}
             onModeChange={setFriendsMode}

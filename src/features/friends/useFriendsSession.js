@@ -1154,10 +1154,6 @@ export function useFriendsSession(user) {
     [amHost, patch, send, stateFor]
   );
 
-  // Meet me: where the route to the friend currently ends (kept across a
-  // reload so the route keeps following them).
-  const setFollow = useCallback((follow) => patch({ follow }), [patch]);
-
   // Leaving:
   //  - a 2-person meetup: either side ends it once going; the host cancels a lobby.
   //  - a 3+ person group meetup or race: a leaving host hands over to the next
@@ -1231,7 +1227,6 @@ export function useFriendsSession(user) {
     start,
     leave,
     setMeetPlace,
-    setFollow,
     sendMessage,
     notifyTyping,
   };
