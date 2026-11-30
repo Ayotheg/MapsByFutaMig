@@ -1248,7 +1248,6 @@ export function MeetBoard({
   updatedAt,
   now,
   arrived,
-  navOpen,
   notice,
   place,
   placeDistance,
@@ -1260,8 +1259,6 @@ export function MeetBoard({
   onMinimizedChange,
   onEnd,
   onShowBoth,
-  onDirections,
-  onDirectionsToPeer,
 }) {
   const isGroup = peers.length > 1;
   const name = firstName(otherName);
@@ -1295,32 +1292,16 @@ export function MeetBoard({
       ? `Meeting at ${place.name}${placeDistance != null ? ` · you’re ${formatDistance(placeDistance)} from it` : ''}`
       : !isGroup && paused && updatedAt
         ? `Last seen ${ago(now - updatedAt)} ago`
-        : isGroup
-          ? 'Tap any friend below for walking directions.'
-          : 'Walk towards each other, or wait where you are.';
+        : 'Walk towards each other, or wait where you are.';
 
-  const canDirect = !navOpen && !arrived;
   const pill = (
     <span className={cx(styles.pill, paused && styles.pillMuted)}>
       <span className={cx(styles.liveDot, paused && styles.liveDotMuted)} />
       {arrived ? 'Met' : paused ? 'Paused' : 'Live'}
     </span>
   );
-  const directionsBtn = (grow) => (
-    <button
-      type="button"
-      className={cx(styles.btn, styles.btnPrimary, styles.btnSmall, grow && styles.grow)}
-      disabled={!place && !hasAnyFix}
-      onClick={onDirections}
-    >
-      <Navigation size={16} />
-      <span className={styles.btnLabel}>
-        {place ? `Directions to ${place.name}` : isGroup ? 'Directions to nearest' : `Directions to ${name}`}
-      </span>
-    </button>
-  );
-  const showAllBtn = (grow) => (
-    <button type="button" className={cx(styles.btn, styles.btnOutline, styles.btnSmall, grow && styles.grow)} disabled={!hasAnyFix} onClick={onShowBoth}>
+  const showAllBtn = (
+    <button type="button" className={cx(styles.btn, styles.btnOutline, styles.btnSmall, styles.grow)} disabled={!hasAnyFix} onClick={onShowBoth}>
       <LocateFixed size={16} />
       {isGroup ? 'Show all' : 'Show both'}
     </button>
@@ -1361,7 +1342,7 @@ export function MeetBoard({
           </div>
           {noticeEl}
           <div className={styles.row}>
-            {canDirect ? directionsBtn(true) : showAllBtn(true)}
+            {showAllBtn}
             {chatBtn}
           </div>
         </section>
@@ -1412,16 +1393,6 @@ export function MeetBoard({
                     )}
                   </span>
                 </span>
-                {!place && !arrived && peer.lat != null && onDirectionsToPeer && (
-                  <button
-                    type="button"
-                    className={styles.meetPeerBtn}
-                    aria-label={`Directions to ${firstName(peer.name)}`}
-                    onClick={() => onDirectionsToPeer(peer)}
-                  >
-                    <Navigation size={15} />
-                  </button>
-                )}
               </div>
             ))}
           </div>
@@ -1463,9 +1434,8 @@ export function MeetBoard({
           <button type="button" className={cx(styles.btn, styles.btnDanger, styles.btnSmall, styles.grow)} onClick={onEnd}>
             {isGroup ? 'Leave meetup' : 'End meetup'}
           </button>
-          {showAllBtn(true)}
+          {showAllBtn}
         </div>
-        {canDirect && directionsBtn(false)}
         <span className={styles.note} style={{ justifyContent: 'flex-start', textAlign: 'left' }}>
           <Smartphone size={14} />
           Keep this screen open so {isGroup ? 'everyone' : name} can see you.

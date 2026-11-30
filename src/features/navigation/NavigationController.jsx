@@ -730,8 +730,8 @@ const NavigationController = forwardRef(function NavigationController(
         .catch((e) => console.warn('Reroute failed:', e.message))
         .finally(() => {
           rerouteInFlightRef.current = false;
-          // Started or stopped riding, or the destination moved (a friend
-          // walking), while this was in flight: route again from here.
+          // Started or stopped riding, or the destination changed, while this
+          // was in flight: route again from here.
           const pos = navUserPosRef.current;
           const changed = navModeRef.current !== mode || (navDestRef.current && navDestRef.current !== dest);
           if (changed && navActiveRef.current && pos) rerouteFromRef.current?.(pos.lat, pos.lng);
@@ -1485,32 +1485,12 @@ const NavigationController = forwardRef(function NavigationController(
       getDest() {
         return navDestRef.current;
       },
-      // Ends a running trip without asking (a race or meetup ended).
+      // Ends a running trip without asking (a race ended).
       stop() {
         if (navActiveRef.current) stopNavigation();
       },
-      // The destination moved (Meet me: the friend you're walking to).
-      // Mid-trip: move the flag and plan a fresh route from here.
-      retarget(entry, announcement) {
-        if (!navActiveRef.current) {
-          setNavDest(entry);
-          return;
-        }
-        const dest = { lat: Number(entry.lat), lng: Number(entry.lng), name: entry.name, id: entry.id || null, type: entry.type || null };
-        navDestRef.current = dest;
-        setNavDestState(dest);
-        writePersistentState('navigation-destination', dest);
-        placeDestMarker(dest.lat, dest.lng, dest.name);
-        navArrivalCountRef.current = 0;
-        nearArrivalSpokenRef.current = false;
-        setHud((h) => ({ ...h, destName: dest.name }));
-        if (announcement) speak(announcement);
-        const pos = navUserPosRef.current;
-        if (pos) rerouteFrom(pos.lat, pos.lng);
-        persistNavigation();
-      },
     }),
-    [stopNavigation, setNavDest, placeDestMarker, speak, rerouteFrom, persistNavigation]
+    [stopNavigation]
   );
 
   // ── Nearby places / compass handlers ──────────────────────────────
