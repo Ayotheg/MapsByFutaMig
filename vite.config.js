@@ -39,6 +39,9 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [react(),
     tailwindcss()],
+  server: {
+    allowedHosts: ['.outray.app'],
+  },
   // POSTHOG_* are public (project token + host), read by lib/sessionReplay.js.
   envPrefix: ['VITE_', 'POSTHOG_'],
   define: {
